@@ -1,7 +1,25 @@
-// Anthropic key kept only in the browser session (base64 obfuscated, never
-// rendered). Sent per request in the x-anthropic-key header over HTTPS.
-const KEY_STORE = 'aidj_key';
-
-export const loadKey = () => { try { return atob(sessionStorage.getItem(KEY_STORE) || ''); } catch { return ''; } };
-export const saveKey = (k) => { try { k ? sessionStorage.setItem(KEY_STORE, btoa(k)) : sessionStorage.removeItem(KEY_STORE); } catch { /* ignore */ } };
-export const keyHeader = () => { const k = loadKey().trim(); return k ? { 'x-anthropic-key': k } : {}; };
+// Session-only credentials; never send a key to a different provider.
+const STORE = 'aidj_provider_config';
+export const loadConfig = () => {
+  try {
+    const saved = sessionStorage.getItem(STORE);
+    if (saved) return JSON.parse(saved);
+    const legacy = atob(sessionStorage.getItem('aidj_key') || '');
+    return { provider: legacy ? 'anthropic' : '', key: legacy, model: '' };
+  } catch { return { provider: '', key: '', model: '' }; }
+};
+export const saveConfig = (config) => {
+  try {
+    sessionStorage.setItem(STORE, JSON.stringify(config));
+    sessionStorage.removeItem('aidj_key');
+  } catch { /* ignore */ }
+};
+export const loadKey = () => loadConfig().key || '';
+export const keyHeader = () => {
+  const { provider, key, model } = loadConfig();
+  return {
+    ...(provider ? { 'x-dj-provider': provider } : {}),
+    ...(provider && provider !== 'default' && provider !== 'ollama' && key?.trim() ? { 'x-dj-key': key.trim() } : {}),
+    ...(provider && provider !== 'default' && provider !== 'ollama' && key?.trim() && model?.trim() ? { 'x-dj-model': model.trim() } : {}),
+  };
+};
