@@ -1,7 +1,7 @@
 import { ArrowLeft, Loader2, Play } from 'lucide-react';
 import { useState } from 'react';
 import { useDJ } from '../store.js';
-import { loadKey, saveKey } from '../config/apiKey.js';
+import { loadConfig, saveConfig } from '../config/apiKey.js';
 
 const GENRES = [
   { label: 'Open format', bpm: 122, prompt: 'open format club set, pop rap house afrobeat, real recognizable songs' },
@@ -20,12 +20,14 @@ export default function StartScreen({ onStart, onBack }) {
   const status = useDJ((s) => s.status);
   const [selected, setSelected] = useState(GENRES[0]);
   const [vibe, setVibe] = useState(GENRES[0].prompt);
-  const [apiKey, setApiKey] = useState(loadKey);
+  const [config, setConfig] = useState(loadConfig);
+  const cloud = ['anthropic', 'openai', 'gemini', 'openrouter', 'groq'].includes(config.provider);
   const busy = phase === 'loading';
 
-  const onKey = (value) => {
-    setApiKey(value);
-    saveKey(value.trim());
+  const updateConfig = (patch) => {
+    const next = { ...config, ...patch };
+    setConfig(next);
+    saveConfig(next);
   };
   const go = () => {
     if (vibe.trim() && !busy) onStart({ vibe: vibe.trim(), genre: selected.label, bpmTarget: selected.bpm });
@@ -98,23 +100,37 @@ export default function StartScreen({ onStart, onBack }) {
           </p>
         </div>
 
-        {/* API Key */}
-        <div>
-          <label htmlFor="apiKey" className="mb-4 flex items-center gap-2 font-display text-lg font-bold text-ink">
-            Anthropic key
-          </label>
-          <input
-            id="apiKey"
-            type="password"
-            value={apiKey}
-            onChange={(e) => onKey(e.target.value)}
-            placeholder="Paste key for AI mode"
-            autoComplete="off"
-            disabled={busy}
-            className="min-h-14 w-full rounded-xl border-subtle bg-platinum px-4 font-mono text-sm text-ink outline-none transition-all placeholder:text-ink/30 focus:border-ink focus:bg-white focus:ring-2 focus:ring-ink disabled:cursor-progress disabled:opacity-50"
-          />
-          <p className="mt-3 text-sm leading-relaxed text-ink/50">
-            Leave blank to run the built-in default DJ (curated songs per genre). Add a key for the full AI DJ that digs real in-scene songs and designs every transition. Browser keys stay in session storage.
+        {/* AI provider */}
+        <div className="space-y-3">
+          <label htmlFor="provider" className="block font-display text-lg font-bold text-ink">AI provider</label>
+          <select id="provider" value={config.provider} disabled={busy}
+            onChange={(e) => updateConfig({ provider: e.target.value, key: '', model: '' })}
+            className="min-h-14 w-full rounded-xl border-subtle bg-platinum px-4 text-ink">
+            <option value="">Server default (or built-in DJ)</option>
+            <option value="default">Built-in DJ · no AI cost</option>
+            <option value="anthropic">Anthropic · Claude</option>
+            <option value="openai">OpenAI · GPT</option>
+            <option value="gemini">Google · Gemini</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+            <option value="ollama">Ollama · local (server enabled)</option>
+          </select>
+          {cloud && <>
+            <label htmlFor="apiKey" className="block text-sm font-bold text-ink">API key</label>
+            <input id="apiKey" type="password" value={config.key} disabled={busy}
+              onChange={(e) => updateConfig({ key: e.target.value })}
+              placeholder="Paste your provider key (or use server key)" autoComplete="off"
+              className="min-h-14 w-full rounded-xl border-subtle bg-platinum px-4 font-mono text-sm text-ink" />
+            <label htmlFor="model" className="block text-sm font-bold text-ink">Model ID (optional)</label>
+            <input id="model" value={config.model} disabled={busy || !config.key.trim()}
+              onChange={(e) => updateConfig({ model: e.target.value })}
+              placeholder="Use provider default" autoComplete="off"
+              className="min-h-12 w-full rounded-xl border-subtle bg-platinum px-4 font-mono text-sm text-ink" />
+          </>}
+          <p className="text-sm leading-relaxed text-ink/50">
+            {config.provider === 'ollama' ? 'Ollama uses the model and endpoint configured by the server operator. A tool-capable model is required.'
+              : cloud ? 'Keys stay in this browser session and are sent to the selected provider through this server. Model overrides require your own key.'
+              : 'Server default uses configured credentials when available; built-in DJ uses curated songs and local transitions without AI API calls.'}
           </p>
         </div>
 
