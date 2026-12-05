@@ -563,12 +563,31 @@ The app can use either:
 
 Browser-entered keys are stored only in `sessionStorage` and sent per request as `x-anthropic-key`. They are not stored or logged by the server.
 
+## Multi-provider AI setup
+
+Choose **AI provider** in Studio Setup: Anthropic, OpenAI, Gemini, OpenRouter, Groq, Ollama, server default or built-in DJ. Cloud providers support per-session API keys and an optional tool-capable model ID. Changing providers clears the previous credentials. The server sends structured DJ tool calls to the selected provider; existing audio analysis, normalization and the Mix Critic are unchanged.
+
+| Provider | Server key | Default model |
+| --- | --- | --- |
+| Anthropic | ANTHROPIC_API_KEY | claude-sonnet-4-6 |
+| OpenAI | OPENAI_API_KEY | gpt-4.1-mini |
+| Gemini | GEMINI_API_KEY | gemini-2.5-flash |
+| OpenRouter | OPENROUTER_API_KEY | openai/gpt-4.1-mini |
+| Groq | GROQ_API_KEY | llama-3.3-70b-versatile |
+| Ollama | optional OLLAMA_API_KEY | qwen3:8b |
+
+Set DJ_PROVIDER to the desired provider for server-default mode. Use e.g. OPENAI_MODEL to override the default, or OPENAI_PLANNER_MODEL and OPENAI_FAST_MODEL independently. Other providers follow the same prefix convention. OpenRouter and local models must support function calling. Model availability and compatibility depend on the provider account.
+
+For Ollama on a trusted local deployment, start Ollama and pull a tool-capable model (e.g. ollama pull qwen3:8b), set OLLAMA_ENABLED=true, then choose Ollama in the UI. Set OLLAMA_BASE_URL only in server configuration if necessary (include /v1). Do not enable local model access on an untrusted public deployment.
+
+The optional x-dj-provider, x-dj-key and x-dj-model headers select a provider, credential and model. The old x-anthropic-key header still works. Do not set server keys on a public deployment unless you intend to pay for visitors' requests. ChatGPT subscriptions are not API credentials.
+
 ## Requirements
 
 - Node.js 20+
 - npm
 - `yt-dlp` installed on `PATH`
-- Anthropic API key through `.env` or the UI
+- Optional AI provider API key through `.env` or the UI, or enabled local Ollama; no key required for built-in DJ
 
 Install `yt-dlp` on macOS:
 
