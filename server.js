@@ -149,8 +149,8 @@ app.post('/api/dj/plan', async (req, res) => {
     genre: String(req.body?.genre || '').slice(0, 40),
     bpmTarget: Number(req.body?.bpmTarget) || undefined,
   };
-  if (key === null) return res.json(defaultPlan(args));
-  try { res.json(await planSet(args, key)); }
+  if (key === null) return res.json({ ...defaultPlan(args), aiProvider: 'default' });
+  try { res.json({ ...await planSet(args, key), aiProvider: key.provider }); }
   catch (err) { djError(res, err, 'plan'); }
 });
 
