@@ -7,6 +7,8 @@ test('default, legacy and explicit provider modes', () => {
   assert.equal(resolveProvider({ provider: 'default' }, { OPENAI_API_KEY: 'server' }), null);
   assert.equal(resolveProvider({ legacyKey: 'sk-ant-abcdefghijklmnopqrstuvwxyz' }, { DJ_PROVIDER: 'openai' }).provider, 'anthropic');
   assert.equal(resolveProvider({}, { DJ_PROVIDER: 'openai', OPENAI_API_KEY: 'secret' }).provider, 'openai');
+  assert.equal(resolveProvider({ provider: 'gemini' }, { GEMINI_API_KEY: 'server-key' }).planner, 'gemini-3.5-flash-lite');
+  assert.equal(resolveProvider({ provider: 'gemini' }, { GEMINI_API_KEY: 'server-key', GEMINI_MODEL: 'configured-model' }).planner, 'configured-model');
   assert.throws(() => resolveProvider({ provider: 'openai' }, {}), { status: 401 });
   assert.throws(() => resolveProvider({ provider: '__proto__' }, {}), { status: 400 });
   assert.throws(() => resolveProvider({ provider: 'ollama' }, {}), { status: 400 });

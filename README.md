@@ -571,7 +571,7 @@ Choose **AI provider** in Studio Setup: Anthropic, OpenAI, Gemini, OpenRouter, G
 | --- | --- | --- |
 | Anthropic | ANTHROPIC_API_KEY | claude-sonnet-4-6 |
 | OpenAI | OPENAI_API_KEY | gpt-4.1-mini |
-| Gemini | GEMINI_API_KEY | gemini-2.5-flash |
+| Gemini | GEMINI_API_KEY | gemini-3.5-flash-lite |
 | OpenRouter | OPENROUTER_API_KEY | openai/gpt-4.1-mini |
 | Groq | GROQ_API_KEY | llama-3.3-70b-versatile |
 | Ollama | optional OLLAMA_API_KEY | qwen3:8b |
