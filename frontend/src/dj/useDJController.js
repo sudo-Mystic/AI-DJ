@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { postJSON } from '../api.js';
-import { keyHeader, loadConfig } from '../config/apiKey.js';
+import { keyHeader } from '../config/apiKey.js';
 import { analyzeTrack } from '../audio/analysis.js';
 import { MixEngine, nearestTempoLane, tempoRateFor } from '../audio/MixEngine.js';
 import { useDJ } from '../store.js';
@@ -272,11 +272,9 @@ export function useDJController() {
       store.setEngine(engine);
       await engine.resume();
 
-      const config = loadConfig();
-      const aiMode = config.provider !== 'default' && (!!config.provider || !!config.key?.trim());
-      store.pushFeed(aiMode ? 'AI DJ mode: Claude is planning and mixing this set.' : `Default DJ mode: built-in ${genre} crate (add an API key for the full AI DJ).`, 'info');
       store.setStatus('Planning the set...');
       const plan = await postJSON('/api/dj/plan', { vibe, genre, bpmTarget }, keyHeader());
+      store.pushFeed(plan.aiProvider === 'default' ? 'Built-in DJ mode: curated tracks and local transitions.' : plan.aiProvider ? 'AI DJ mode: ' + plan.aiProvider + ' is planning and mixing this set.' : 'DJ set planned.', 'info');
       store.setPlan(plan);
       engine.setTempo(plan.bpmTarget);
       store.pushFeed(plan.opener.say, 'plan');
