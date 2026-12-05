@@ -60,7 +60,7 @@ V1 is designed for local/self-hosted Node deployment because it depends on the `
                                   ▼
 ┌──────────────────────────── NODE / EXPRESS (server.js) ───────────────────────────┐
 │  /api/dj/plan       → Set Director   ┐                                            │
-│  /api/dj/next       → Selector       │  lib/dj-agents.js  (Anthropic, structured  │
+│  /api/dj/next       → Selector       │  lib/dj-agents.js  (provider adapter, structured  │
 │  /api/dj/transition → DJ Artist      │  tool calls; free-form scene, no hardcoded │
 │  /api/dj/perform    → Performance    │  song catalog) → Mix Critic (deterministic │
 │                       scripter       ┘  guardrails applied client-side)           │
@@ -87,7 +87,7 @@ Landing page
   -> Studio setup
   -> User picks crate/vibe and starts
   -> Browser calls /api/dj/plan
-  -> Claude Set Director returns set plan + opener queries
+  -> Set Director returns set plan + opener queries
   -> Browser calls /api/dj/track
   -> Server uses yt-dlp ytsearch/fetch
   -> Browser decodes audio and runs analysis
@@ -98,7 +98,7 @@ Landing page
   -> Selector returns ranked candidates
   -> Browser fetches/analyzes first safe candidate
   -> Browser calls /api/dj/transition with both tracks' analysis
-  -> Claude DJ Artist returns transition recipe
+  -> DJ Artist returns transition recipe
   -> Local Mix Critic professionalizes/sanitizes recipe
   -> MixEngine schedules deck B on the beat grid
   -> UI handoff happens at the audible handoff point
@@ -114,7 +114,7 @@ AI DJ uses a mix of LLM agents and deterministic local agents. The LLM decides m
 
 Location: `lib/dj-agents.js` via `planSet`.
 
-Model: `ANTHROPIC_PLANNER_MODEL`, falling back to `ANTHROPIC_MODEL`, then `claude-sonnet-4-6`.
+Model: the selected provider's planning model (see multi-provider setup).
 
 Input:
 
@@ -177,7 +177,7 @@ Purpose:
 
 Location: `lib/dj-agents.js` via `designTransition`.
 
-Model: `ANTHROPIC_PLANNER_MODEL`.
+Model: the selected provider's planning model.
 
 Input:
 
@@ -413,7 +413,7 @@ server.js
   DJ API routes, SSRF-safe direct URL extraction, audio range streaming.
 
 lib/dj-agents.js
-  Anthropic SDK calls, strict tool schemas, plan/next/transition normalization,
+  Provider adapter, structured tool schemas, plan/next/transition normalization,
   model defaults, local DJ rules injection.
 
 lib/extract.js
@@ -558,17 +558,36 @@ genre); with a key it runs the full **AI DJ**.
 
 The app can use either:
 
-- a server-side `ANTHROPIC_API_KEY` in `.env`
+- a server-side provider key in `.env`
 - a per-user key entered in the UI
 
-Browser-entered keys are stored only in `sessionStorage` and sent per request as `x-anthropic-key`. They are not stored or logged by the server.
+Browser-entered keys are stored only in `sessionStorage` and sent per request as `x-dj-key` with the selected provider. They are not stored or logged by the server.
+
+## Multi-provider AI setup
+
+Choose **AI provider** in Studio Setup: Anthropic, OpenAI, Gemini, OpenRouter, Groq, Ollama, server default or built-in DJ. Cloud providers support per-session API keys and an optional tool-capable model ID. Changing providers clears the previous credentials. The server sends structured DJ tool calls to the selected provider; existing audio analysis, normalization and the Mix Critic are unchanged.
+
+| Provider | Server key | Default model |
+| --- | --- | --- |
+| Anthropic | ANTHROPIC_API_KEY | claude-sonnet-4-6 |
+| OpenAI | OPENAI_API_KEY | gpt-4.1-mini |
+| Gemini | GEMINI_API_KEY | gemini-3.5-flash-lite |
+| OpenRouter | OPENROUTER_API_KEY | openai/gpt-4.1-mini |
+| Groq | GROQ_API_KEY | llama-3.3-70b-versatile |
+| Ollama | optional OLLAMA_API_KEY | qwen3:8b |
+
+Set DJ_PROVIDER to the desired provider for server-default mode. Use e.g. OPENAI_MODEL to override the default, or OPENAI_PLANNER_MODEL and OPENAI_FAST_MODEL independently. Other providers follow the same prefix convention. OpenRouter and local models must support function calling. Model availability and compatibility depend on the provider account.
+
+For Ollama on a trusted local deployment, start Ollama and pull a tool-capable model (e.g. ollama pull qwen3:8b), set OLLAMA_ENABLED=true, then choose Ollama in the UI. Set OLLAMA_BASE_URL only in server configuration if necessary (include /v1). Do not enable local model access on an untrusted public deployment.
+
+The optional x-dj-provider, x-dj-key and x-dj-model headers select a provider, credential and model. The old x-anthropic-key header still works. Do not set server keys on a public deployment unless you intend to pay for visitors' requests. ChatGPT subscriptions are not API credentials.
 
 ## Requirements
 
 - Node.js 20+
 - npm
 - `yt-dlp` installed on `PATH`
-- Anthropic API key through `.env` or the UI
+- Optional AI provider API key through `.env` or the UI, or enabled local Ollama; no key required for built-in DJ
 
 Install `yt-dlp` on macOS:
 
@@ -672,7 +691,7 @@ Manual acceptance:
 2. Enter the booth.
 3. Pick a crate such as Pop, Rap, House, or Open Format.
 4. Enter a vibe.
-5. Provide a valid Anthropic key through `.env` or the UI.
+5. Choose a provider and configure a valid key, or enable Ollama.
 6. Start the autonomous set.
 7. Confirm the opener loads and plays.
 8. Confirm the disc/deck label shows the current song.
@@ -697,7 +716,7 @@ Manual acceptance:
 - API routes have a lightweight per-IP in-memory rate limit.
 - `/api/song` checks URLs and rejects localhost/private-network targets.
 - `/audio/:id` validates IDs before filesystem access.
-- Browser-entered Anthropic keys are transient and per-session.
+- Browser-entered provider keys are transient and per-session.
 - For security reports, follow `SECURITY.md` and do not open public issues with exploit details or secrets.
 
 ## Deployment Notes
@@ -744,10 +763,10 @@ docker run -p 3000:3000 -v "$PWD/cache:/data/cache" aidj
 
 ### Two DJ modes (key vs no-key)
 
-- **No API key** → the **default DJ** runs: deterministic, curated real-song crates per
+- **Built-in DJ selected (or server default with no configured cloud key)** → the **default DJ** runs: deterministic, curated real-song crates per
   genre chip (`lib/default-dj.js`), mixed with the local transition engine + live
   performance floor. Zero AI cost.
-- **API key present** (server `ANTHROPIC_API_KEY` or a per-user key in the UI) → the
+- **AI provider configured** (server key, per-user key or enabled Ollama) → the
   **AI DJ** runs: dynamic in-scene song digging, set-arc planning, and per-transition
   design. No song catalog.
 
@@ -806,7 +825,7 @@ npm run audit:all
 Do not commit:
 
 - `.env` or `.env.*` files
-- Anthropic API keys
+- AI provider API keys
 - YouTube cookies
 - downloaded audio cache files
 - generated build output

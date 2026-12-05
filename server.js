@@ -6,6 +6,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { extract, searchAndFetch, idFor, findCached } from './lib/extract.js';
 import { planSet, nextMix, designTransition, generatePerformanceScript, normalizeTransition } from './lib/dj-agents.js';
+import { resolveProvider } from './lib/providers.js';
 import { defaultPlan, defaultMix, defaultPerform } from './lib/default-dj.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -117,26 +118,27 @@ app.post('/api/song', async (req, res) => {
   }
 });
 
-// Per-request Anthropic key (sent over HTTPS, used transiently, never stored/logged).
-function userKeyOf(req, res) {
-  const k = (req.header('x-anthropic-key') || '').trim();
-  if (k && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) { res.status(400).json({ error: 'That Anthropic API key looks invalid.' }); return false; }
-  if (!k && !process.env.ANTHROPIC_API_KEY) { res.status(401).json({ error: 'Add your Anthropic API key to run the AI DJ.' }); return false; }
-  return k || undefined;
-}
-// Optional key: rejects a malformed header key (false), else returns the AI key to use
-// (string user key or undefined for env), or null when there is NO key at all -> the
-// caller should fall back to the deterministic default DJ instead of erroring.
+// Credentials are transient and never included in logs or response bodies.
 function userKeyOptional(req, res) {
-  const k = (req.header('x-anthropic-key') || '').trim();
-  if (k && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) { res.status(400).json({ error: 'That Anthropic API key looks invalid.' }); return false; }
-  if (k) return k;
-  return process.env.ANTHROPIC_API_KEY ? undefined : null;
+  try {
+    return resolveProvider({
+      provider: req.header('x-dj-provider'),
+      key: req.header('x-dj-key'),
+      model: req.header('x-dj-model'),
+      legacyKey: req.header('x-anthropic-key'),
+    });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+    return false;
+  }
 }
 function djError(res, err, what) {
-  const status = err?.status === 401 ? 401 : 500;
-  console.error(`[${what} failed]`, status === 401 ? 'invalid user key' : (err.message || '').slice(0, 140));
-  res.status(status).json({ error: status === 401 ? 'Your API key was rejected by Anthropic.' : `The DJ ${what} step failed.` });
+  const status = [400, 401, 403, 429].includes(err?.status) ? err.status : 502;
+  console.error('DJ provider step failed:', what, status);
+  const error = status === 401 || status === 403 ? 'Your AI provider rejected the credentials or model access.'
+    : status === 429 ? 'AI provider rate limit or quota exceeded.'
+    : 'The DJ ' + what + ' step failed. Check the selected provider and model.';
+  res.status(status).json({ error });
 }
 
 // AI DJ: plan the set + opener. No key -> deterministic default crate.
@@ -147,8 +149,8 @@ app.post('/api/dj/plan', async (req, res) => {
     genre: String(req.body?.genre || '').slice(0, 40),
     bpmTarget: Number(req.body?.bpmTarget) || undefined,
   };
-  if (key === null) return res.json(defaultPlan(args));
-  try { res.json(await planSet(args, key)); }
+  if (key === null) return res.json({ ...defaultPlan(args), aiProvider: 'default' });
+  try { res.json({ ...await planSet(args, key), aiProvider: key.provider }); }
   catch (err) { djError(res, err, 'plan'); }
 });
 
@@ -207,7 +209,7 @@ app.post('/api/dj/perform', express.json({ limit: '2mb' }), async (req, res) => 
     const script = await generatePerformanceScript(req.body, key);
     res.json({ liveEvents: script });
   } catch (err) {
-    console.error('Perform error:', err);
+    console.error('Perform error:', err?.status || 'provider error');
     res.json({ liveEvents: [] }); // fallback
   }
 });
